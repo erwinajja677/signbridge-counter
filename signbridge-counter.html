@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>SignBridge Counter — two-way ASL service counter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#eef1f6; --panel:#ffffff; --panel2:#f4f6fb; --ink:#10182e; --muted:#45506e;
+    --line:#c9d2e4; --accent:#b45309; --accent-ink:#ffffff; --accent-soft:#fdf0dd;
+    --good:#0f6b3a; --good-soft:#e2f4e8; --bad:#b42318; --bad-soft:#fdecea;
+    --stage:#0b1020; --stage-ink:#f5f7ff; --focus:#1d4ed8;
+    --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0b1020; --panel:#151c33; --panel2:#1b2440; --ink:#f5f7ff; --muted:#b8c2e0;
+      --line:#2c3860; --accent:#ffd166; --accent-ink:#241a02; --accent-soft:#2e2a17;
+      --good:#5fd598; --good-soft:#123324; --bad:#ff9d94; --bad-soft:#3a1a17;
+      --stage:#05070f; --focus:#ffd166;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:19px; line-height:1.5;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  main{max-width:1180px;margin:0 auto;padding:28px 20px 56px}
+  h1{font-weight:700;font-size:clamp(34px,6vw,54px);line-height:1.05;margin:0 0 10px;letter-spacing:-.01em}
+  h2{font-size:24px;margin:0 0 6px}
+  .lede{font-size:clamp(19px,2.6vw,23px);color:var(--muted);max-width:46em;margin:0 0 22px}
+  .lede strong{color:var(--ink)}
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{
+    min-height:52px;padding:12px 22px;border-radius:14px;border:2px solid var(--line);
+    background:var(--panel2);font-weight:700;cursor:pointer;
+  }
+  button:hover{border-color:var(--muted)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  button.recording{background:var(--bad);border-color:var(--bad);color:#fff}
+  :focus-visible{outline:4px solid var(--focus);outline-offset:2px}
+  .keybar{
+    display:flex;flex-wrap:wrap;gap:12px;align-items:center;
+    background:var(--panel);border:2px solid var(--line);border-radius:var(--radius);
+    padding:16px 18px;margin-bottom:20px;
+  }
+  .keybar label{font-weight:700}
+  .keybar input{
+    flex:1 1 260px;min-height:52px;padding:10px 14px;border-radius:12px;
+    border:2px solid var(--line);background:var(--panel2);
+  }
+  .pill{
+    display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:16px;
+    padding:8px 14px;border-radius:999px;background:var(--accent-soft);color:var(--ink);
+    border:2px solid var(--line);white-space:nowrap;
+  }
+  .pill .dot{width:12px;height:12px;border-radius:50%;background:var(--accent);flex:none}
+  .pill.live{background:var(--good-soft)}
+  .pill.live .dot{background:var(--good)}
+  .keynote{flex-basis:100%;color:var(--muted);font-size:16px;margin:0}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+  @media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)} main{padding:22px 14px 48px} .card{padding:18px 16px}}
+  .card{min-width:0;background:var(--panel);border:2px solid var(--line);border-radius:var(--radius);padding:22px}
+  .step{color:var(--accent);font-weight:700;font-size:16px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 4px}
+  .hint{color:var(--muted);margin:0 0 16px;font-size:17px}
+  .stage{
+    position:relative;background:var(--stage);border-radius:14px;overflow:hidden;
+    aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;
+  }
+  .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  .stage video[hidden]{display:none}
+  .stage .placeholder{color:var(--stage-ink);text-align:center;padding:24px;font-size:20px;max-width:22em}
+  .stage .placeholder .hands{font-size:56px;line-height:1;display:block;margin-bottom:12px}
+  .livebadge{
+    position:absolute;top:12px;left:12px;background:var(--bad);color:#fff;font-weight:700;
+    font-size:15px;padding:5px 12px;border-radius:999px;display:none;align-items:center;gap:7px;
+  }
+  .livebadge.on{display:inline-flex}
+  .livebadge .dot{width:10px;height:10px;border-radius:50%;background:#fff;animation:pulse 1.2s infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  @media (prefers-reduced-motion:reduce){.livebadge .dot{animation:none}}
+  .caption{
+    min-height:118px;margin-top:16px;border:2px dashed var(--line);border-radius:14px;
+    padding:16px 18px;background:var(--panel2);
+  }
+  .caption .who{font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+  .caption .text{font-size:clamp(26px,4.4vw,36px);line-height:1.25;font-weight:700;margin:0;overflow-wrap:anywhere}
+  .caption .text.empty{color:var(--muted);font-weight:400;font-size:22px}
+  .caption .meta{color:var(--muted);font-size:16px;margin:8px 0 0}
+  .row{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
+  .row button{flex:1 1 auto}
+  textarea{
+    width:100%;min-height:118px;padding:14px;border-radius:14px;border:2px solid var(--line);
+    background:var(--panel2);font-size:21px;line-height:1.4;resize:vertical;
+  }
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  .chips button{min-height:44px;padding:8px 16px;border-radius:999px;font-size:16px;font-weight:400}
+  .fieldrow{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+  .fieldrow label{font-weight:700}
+  select{min-height:52px;padding:10px 14px;border-radius:12px;border:2px solid var(--line);background:var(--panel2)}
+  .status{margin-top:16px;font-size:17px;color:var(--muted);min-height:1.5em}
+  .status.error{color:var(--bad);font-weight:700}
+  .status.ok{color:var(--good);font-weight:700}
+  .transcript{margin-top:20px}
+  .transcript ol{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+  .transcript li{
+    border:2px solid var(--line);border-radius:14px;padding:14px 18px;background:var(--panel2);
+    font-size:22px;line-height:1.35;
+  }
+  .transcript li .who{display:block;font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  .transcript li.staff{border-color:var(--accent)}
+  .transcript .none{color:var(--muted);font-size:18px}
+  .how{margin-top:20px}
+  .how ul{margin:10px 0 0;padding-left:1.2em;display:grid;gap:8px;color:var(--muted);font-size:17px}
+  .how code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;color:var(--ink);background:var(--panel2);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  input[type="file"]{max-width:100%}
+  .upload{margin-top:16px;border-top:2px solid var(--line);padding-top:16px}
+  .upload p{margin:0 0 10px;color:var(--muted);font-size:17px}
+</style>
+</head>
+<body>
+<main>
+  <h1>SignBridge Counter</h1>
+  <p class="lede">A two-way ASL counter for clinics, pharmacies and public desks.
+    <strong>The customer signs to the camera</strong> and staff read — and hear — English.
+    <strong>Staff type a reply</strong> and a signing avatar says it back. No notes passed across the counter, no waiting for an interpreter for everyday transactions.</p>
+
+  <section class="keybar" aria-label="Sign-Speak API key">
+    <label for="key">Sign-Speak API key</label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste key to go live — demo works without one">
+    <button id="testKey" type="button">Test key</button>
+    <span class="pill" id="modePill"><span class="dot" aria-hidden="true"></span><span id="modeText">Demo mode</span></span>
+    <p class="keynote">The key stays in this browser tab only — it is never stored or sent anywhere except <strong>api.sign-speak.com</strong>. Model: IRIS 5 Glance (<code>iris.5.glance</code>).</p>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="custH">
+      <p class="step">Step 1 · Customer</p>
+      <h2 id="custH">Customer signs</h2>
+      <p class="hint">Face the camera, press <strong>Start signing</strong>, sign your message, then press <strong>Done</strong>.</p>
+      <div class="stage">
+        <video id="cam" autoplay muted playsinline aria-label="Camera preview"></video>
+        <div class="placeholder" id="camPlaceholder">
+          <span class="hands" aria-hidden="true">🤟</span>
+          Camera is off. Turn it on, or try the demo below.
+        </div>
+        <span class="livebadge" id="signBadge"><span class="dot" aria-hidden="true"></span>Signing…</span>
+      </div>
+      <div class="caption" aria-live="polite">
+        <p class="who">Customer said</p>
+        <p class="text empty" id="signOut">Waiting for signing…</p>
+        <p class="meta" id="signMeta"></p>
+      </div>
+      <div class="row">
+        <button id="startCam" type="button">Turn camera on</button>
+        <button id="signToggle" type="button" class="primary" disabled>Start signing</button>
+      </div>
+      <div class="row">
+        <button id="demoSign" type="button">Demo: simulate recognition</button>
+        <button id="speak" type="button" disabled>🔊 Speak this aloud</button>
+      </div>
+      <div class="upload">
+        <p>No camera handy? Upload a short clip of signing instead (live mode).</p>
+        <input id="clip" type="file" accept="video/*" aria-label="Upload a signing video clip">
+      </div>
+      <p class="status" id="custStatus" role="status"></p>
+    </section>
+
+    <section class="card" aria-labelledby="staffH">
+      <p class="step">Step 2 · Staff</p>
+      <h2 id="staffH">Staff replies</h2>
+      <p class="hint">Type the reply in English. The avatar signs it back to the customer.</p>
+      <div class="stage">
+        <video id="avatar" controls playsinline aria-label="Signing avatar video" hidden></video>
+        <div class="placeholder" id="avatarPlaceholder">
+          <span class="hands" aria-hidden="true">🧑‍⚕️</span>
+          The signing avatar will appear here.
+        </div>
+      </div>
+      <div class="caption" aria-live="polite">
+        <p class="who">Staff reply</p>
+        <p class="text empty" id="avatarOut">Nothing sent yet.</p>
+        <p class="meta" id="avatarMeta"></p>
+      </div>
+      <label class="sr-only" for="staffText">Staff reply in English</label>
+      <textarea id="staffText" rows="3">Your prescription will be ready in fifteen minutes. Please take a seat.</textarea>
+      <div class="chips" aria-label="Quick phrases">
+        <button type="button" data-phrase="Hello, how can I help you today?">Hello, how can I help?</button>
+        <button type="button" data-phrase="Please show me your prescription or insurance card.">Show prescription / card</button>
+        <button type="button" data-phrase="Your prescription will be ready in fifteen minutes.">Ready in 15 minutes</button>
+        <button type="button" data-phrase="Take one tablet twice a day, with food.">Dosage instructions</button>
+        <button type="button" data-phrase="The total is twelve dollars. Would you like a receipt?">Total &amp; receipt</button>
+        <button type="button" data-phrase="Thank you. Please come back if you need anything else.">Thank you</button>
+      </div>
+      <div class="fieldrow">
+        <label for="avatarSel">Avatar</label>
+        <select id="avatarSel">
+          <option value="default-female" selected>Default female</option>
+          <option value="default-male">Default male</option>
+          <option value="v2-subject-3">Subject 3</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="sendAvatar" type="button" class="primary">Sign this reply</button>
+      </div>
+      <p class="status" id="staffStatus" role="status"></p>
+    </section>
+  </div>
+
+  <section class="card transcript" aria-labelledby="logH">
+    <h2 id="logH">Conversation</h2>
+    <p class="hint">Both sides of the counter, in order. Large text, readable at arm's length.</p>
+    <ol id="log"><li class="none" id="logNone">Nothing yet — the first signed or typed message will appear here.</li></ol>
+    <div class="row"><button id="clearLog" type="button">Clear conversation</button></div>
+  </section>
+
+  <section class="card how" aria-labelledby="howH">
+    <h2 id="howH">How it works</h2>
+    <ul>
+      <li><strong>Live recognition:</strong> the camera streams over WebRTC to Sign-Speak IRIS 5 (<code>POST /v1/realtime/client_secrets</code> → <code>POST /v1/realtime/calls</code>); interim captions appear while the customer signs, then a final transcript with confidence.</li>
+      <li><strong>Avatar replies:</strong> staff text goes to <code>POST /v1/sign/generations</code> and the finished signing video is polled and played back.</li>
+      <li><strong>Voice for staff:</strong> recognized text is spoken via <code>POST /v1/audio/speech</code> (browser voice as fallback).</li>
+      <li><strong>Clip fallback:</strong> an uploaded signing clip is translated via <code>POST /v1/sign/translations</code>.</li>
+      <li><strong>Accessible by design:</strong> Atkinson Hyperlegible type, 26px+ captions, high contrast in light and dark, full keyboard focus, live regions for screen readers, and a demo mode that needs no account or key.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+"use strict";
+var API = "https://api.sign-speak.com/v1";
+var $ = function (id) { return document.getElementById(id); };
+
+var keyInput = $("key"), modePill = $("modePill"), modeText = $("modeText");
+var cam = $("cam"), camPlaceholder = $("camPlaceholder"), signBadge = $("signBadge");
+var signOut = $("signOut"), signMeta = $("signMeta"), custStatus = $("custStatus");
+var avatarVideo = $("avatar"), avatarPlaceholder = $("avatarPlaceholder");
+var avatarOut = $("avatarOut"), avatarMeta = $("avatarMeta"), staffStatus = $("staffStatus");
+var staffText = $("staffText"), log = $("log");
+
+var stream = null;          // camera MediaStream
+var pc = null, events = null, callUrl = null, clientSecret = null;
+var admitted = false, signing = false, connecting = false;
+var lastCustomerText = "";
+var demoIdx = 0, demoTimer = null;
+
+function apiKey() { return keyInput.value.trim(); }
+function isLive() { return apiKey().length > 0; }
+
+function setStatus(el, msg, kind) {
+  el.textContent = msg || "";
+  el.className = "status" + (kind ? " " + kind : "");
+}
+function refreshMode() {
+  var live = isLive();
+  modePill.classList.toggle("live", live);
+  modeText.textContent = live ? "Live mode — IRIS 5" : "Demo mode";
+  updateSignButton();
+}
+keyInput.addEventListener("input", refreshMode);
+
+function authHeaders(extra) {
+  var h = { "Authorization": "Bearer " + apiKey() };
+  if (extra) for (var k in extra) h[k] = extra[k];
+  return h;
+}
+function apiError(res, body) {
+  var msg = "Sign-Speak API error (HTTP " + res.status + ")";
+  try {
+    var j = typeof body === "string" ? JSON.parse(body) : body;
+    if (j && j.error) msg += ": " + (j.error.message || j.error.code || JSON.stringify(j.error));
+    else if (j && j.message) msg += ": " + j.message;
+  } catch (e) { if (body) msg += ": " + String(body).slice(0, 200); }
+  if (res.status === 401) msg += " — check the API key.";
+  if (res.status === 402) msg += " — account credit may be exhausted.";
+  return new Error(msg);
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+/* ---------- conversation log ---------- */
+function addToLog(who, text) {
+  var none = $("logNone");
+  if (none) none.remove();
+  var li = document.createElement("li");
+  if (who === "Staff") li.className = "staff";
+  var w = document.createElement("span");
+  w.className = "who"; w.textContent = who;
+  li.appendChild(w);
+  li.appendChild(document.createTextNode(text));
+  log.appendChild(li);
+  li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+$("clearLog").addEventListener("click", function () {
+  log.innerHTML = '<li class="none" id="logNone">Nothing yet — the first signed or typed message will appear here.</li>';
+});
+
+/* ---------- customer caption ---------- */
+function showCustomer(text, meta, final) {
+  signOut.textContent = text;
+  signOut.classList.toggle("empty", !text);
+  signMeta.textContent = meta || "";
+  if (final && text) {
+    lastCustomerText = text;
+    $("speak").disabled = false;
+    addToLog("Customer (signed)", text);
+  }
+}
+
+/* ---------- test key ---------- */
+$("testKey").addEventListener("click", function () {
+  if (!isLive()) { setStatus(custStatus, "Paste an API key first — or keep exploring in demo mode.", "error"); return; }
+  setStatus(custStatus, "Checking key with Sign-Speak…");
+  fetch(API + "/models", { headers: authHeaders() }).then(function (res) {
+    if (!res.ok) return res.text().then(function (t) { throw apiError(res, t); });
+    setStatus(custStatus, "Key works. Turn the camera on and press Start signing for live IRIS 5 recognition.", "ok");
+  }).catch(function (e) { setStatus(custStatus, e.message, "error"); });
+});
+
+/* ---------- camera ---------- */
+$("startCam").addEventListener("click", function () {
+  if (stream) { stopCamera(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus(custStatus, "This browser has no camera access here. Use the demo, or upload a signing clip below.", "error");
+    return;
+  }
+  setStatus(custStatus, "Asking for camera permission…");
+  navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false })
+    .then(function (s) {
+      stream = s;
+      cam.srcObject = s;
+      camPlaceholder.style.display = "none";
+      $("startCam").textContent = "Turn camera off";
+      setStatus(custStatus, isLive()
+        ? "Camera on. Press Start signing — the live session connects to IRIS 5."
+        : "Camera on (preview only in demo mode). Paste a key for live recognition, or run the demo.");
+      updateSignButton();
+    })
+    .catch(function (e) {
+      setStatus(custStatus, "Camera unavailable: " + e.message + " — the demo and clip upload still work.", "error");
+    });
+});
+function stopCamera() {
+  hangUp();
+  if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+  stream = null; cam.srcObject = null;
+  camPlaceholder.style.display = "";
+  $("startCam").textContent = "Turn camera on";
+  setStatus(custStatus, "Camera off.");
+  updateSignButton();
+}
+
+/* ---------- realtime recognition (WebRTC) ---------- */
+function updateSignButton() {
+  var btn = $("signToggle");
+  btn.disabled = !(stream && isLive()) && !signing && !connecting;
+  btn.textContent = signing ? "Done signing" : (connecting ? "Connecting…" : "Start signing");
+  btn.classList.toggle("recording", signing);
+  signBadge.classList.toggle("on", signing);
+}
+function sendEvent(ev) {
+  ev.event_id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "evt_" + Date.now() + "_" + Math.random();
+  events.send(JSON.stringify(ev));
+}
+function hangUp() {
+  signing = false; admitted = false; connecting = false;
+  if (callUrl && clientSecret) {
+    fetch(callUrl, { method: "DELETE", headers: { "Authorization": "Bearer " + clientSecret } }).catch(function () {});
+  }
+  if (pc) { try { pc.close(); } catch (e) {} }
+  pc = null; events = null; callUrl = null; clientSecret = null;
+  updateSignButton();
+}
+function handleEvent(ev) {
+  if (ev.type === "session.waiting") {
+    setStatus(custStatus, "In the waiting room" + (ev.queue_position ? " — position " + ev.queue_position : "") + ". Hold on…");
+  } else if (ev.type === "session.admitted") {
+    admitted = true; connecting = false;
+    setStatus(custStatus, "Connected to IRIS 5. Sign now, then press Done signing.", "ok");
+    if (!signing) { signing = true; sendEvent({ type: "slr.start" }); }
+    updateSignButton();
+  } else if (ev.type === "slr.transcript.delta") {
+    if (ev.text) showCustomer(ev.text, "Recognizing… (interim)", false);
+  } else if (ev.type === "slr.transcript.done") {
+    signing = false;
+    var conf = (typeof ev.confidence === "number") ? " · confidence " + ev.confidence.toFixed(2) : "";
+    showCustomer(ev.text || "(nothing recognized — try again, facing the camera)",
+      "IRIS 5 Glance" + conf, !!ev.text);
+    setStatus(custStatus, "Done. Press Start signing for the next message, or speak this aloud.", "ok");
+    updateSignButton();
+  } else if (ev.type === "error") {
+    var m = (ev.error && (ev.error.message || ev.error.code)) || "Realtime session error";
+    setStatus(custStatus, m, "error");
+    if (ev.fatal) hangUp();
+  } else if (ev.type === "session.ended") {
+    if (signing || connecting) setStatus(custStatus, "Session ended (" + (ev.reason || "closed") + ").", "error");
+    hangUp();
+  }
+}
+function connectRealtime() {
+  connecting = true; updateSignButton();
+  setStatus(custStatus, "Minting a one-session client secret…");
+  return fetch(API + "/realtime/client_secrets", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ session: { modalities: ["slr"], slr: { model: "iris.5.glance" } } })
+  }).then(function (res) {
+    if (!res.ok) return res.text().then(function (t) { throw apiError(res, t); });
+    return res.json();
+  }).then(function (data) {
+    clientSecret = data.client_secret && data.client_secret.value;
+    if (!clientSecret) throw new Error("No client secret returned by Sign-Speak.");
+    var ice = data.ice_servers || [];
+    pc = new RTCPeerConnection({ iceServers: ice });
+    events = pc.createDataChannel("sign-speak-events");
+    events.onmessage = function (e) { try { handleEvent(JSON.parse(e.data)); } catch (err) {} };
+    /* Audio section first, then video — the server reads them in that order. */
+    pc.addTransceiver("audio", { direction: "sendonly" });
+    stream.getVideoTracks().forEach(function (t) { pc.addTrack(t, stream); });
+
+    var pending = [];
+    function trickle() {
+      if (!callUrl || !pending.length) return;
+      var byMid = {}, done = false;
+      pending.splice(0).forEach(function (c) {
+        if (!c || !c.candidate) { done = true; return; }
+        (byMid[c.sdpMid] = byMid[c.sdpMid] || []).push("a=" + c.candidate);
+      });
+      var lines = [];
+      Object.keys(byMid).forEach(function (mid) {
+        var tr = pc.getTransceivers().filter(function (t) { return t.mid === mid; })[0];
+        var kind = (tr && tr.receiver.track.kind) || "audio";
+        lines.push("m=" + kind + " 9 UDP/TLS/RTP/SAVPF 0", "a=mid:" + mid);
+        lines = lines.concat(byMid[mid]);
+      });
+      if (done) lines.push("a=end-of-candidates");
+      fetch(callUrl, {
+        method: "PATCH",
+        headers: { "Authorization": "Bearer " + clientSecret, "Content-Type": "application/trickle-ice-sdpfrag" },
+        body: lines.join("\r\n") + "\r\n"
+      }).catch(function () {});
+    }
+    pc.onicecandidate = function (e) { pending.push(e.candidate); trickle(); };
+
+    return pc.createOffer().then(function (offer) {
+      return pc.setLocalDescription(offer);
+    }).then(function () {
+      setStatus(custStatus, "Opening the WebRTC call…");
+      return fetch(API + "/realtime/calls", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + clientSecret, "Content-Type": "application/sdp" },
+        body: pc.localDescription.sdp
+      });
+    }).then(function (res) {
+      if (res.status !== 201) return res.text().then(function (t) { throw apiError(res, t); });
+      callUrl = new URL(res.headers.get("Location"), "https://api.sign-speak.com").toString();
+      return res.text();
+    }).then(function (answerSdp) {
+      return pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
+    }).then(function () {
+      trickle();
+      setStatus(custStatus, "Call open — waiting to be admitted…");
+    });
+  }).catch(function (e) {
+    hangUp();
+    setStatus(custStatus, e.message, "error");
+  });
+}
+$("signToggle").addEventListener("click", function () {
+  if (signing) {
+    signing = false; updateSignButton();
+    setStatus(custStatus, "Finishing recognition…");
+    if (events && events.readyState === "open") sendEvent({ type: "slr.stop" });
+    return;
+  }
+  if (!stream) { setStatus(custStatus, "Turn the camera on first.", "error"); return; }
+  if (!isLive()) { setStatus(custStatus, "Paste an API key for live recognition — or run the demo.", "error"); return; }
+  showCustomer("", "", false);
+  signOut.textContent = "Listening… sign now.";
+  signOut.classList.add("empty");
+  if (pc && admitted && events && events.readyState === "open") {
+    signing = true; sendEvent({ type: "slr.start" });
+    setStatus(custStatus, "Sign now, then press Done signing.", "ok");
+    updateSignButton();
+  } else {
+    connectRealtime();
+  }
+});
+
+/* ---------- demo recognition ---------- */
+var DEMO_PHRASES = [
+  "Hello, I need to refill my prescription, please.",
+  "My insurance card is new. Can you check my coverage?",
+  "I have a headache and a fever since yesterday.",
+  "How many times a day should I take this medicine?",
+  "Thank you, that is all I needed today."
+];
+$("demoSign").addEventListener("click", function () {
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+  var phrase = DEMO_PHRASES[demoIdx % DEMO_PHRASES.length];
+  demoIdx++;
+  signBadge.classList.add("on");
+  setStatus(custStatus, "Demo mode — simulating IRIS 5 recognition (no API call).");
+  var words = phrase.split(" "), shown = 0;
+  showCustomer("", "Recognizing… (demo interim)", false);
+  demoTimer = setInterval(function () {
+    shown++;
+    showCustomer(words.slice(0, shown).join(" ") + (shown < words.length ? " …" : ""),
+      "Recognizing… (demo interim)", false);
+    if (shown >= words.length) {
+      clearInterval(demoTimer); demoTimer = null;
+      signBadge.classList.remove("on");
+      showCustomer(phrase, "Demo result · confidence 0.94 (simulated)", true);
+      setStatus(custStatus, "Demo done. Paste a key and use the camera for real recognition.", "ok");
+    }
+  }, 260);
+});
+
+/* ---------- speak aloud ---------- */
+$("speak").addEventListener("click", function () {
+  if (!lastCustomerText) return;
+  if (isLive()) {
+    setStatus(custStatus, "Generating speech with Sign-Speak…");
+    fetch(API + "/audio/speech", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ input: lastCustomerText, voice: "default-female" })
+    }).then(function (res) {
+      if (!res.ok) return res.text().then(function (t) { throw apiError(res, t); });
+      return res.blob();
+    }).then(function (blob) {
+      var audio = new Audio(URL.createObjectURL(blob));
+      audio.play();
+      setStatus(custStatus, "Speaking via Sign-Speak text-to-speech.", "ok");
+    }).catch(function (e) {
+      setStatus(custStatus, e.message + " Falling back to the browser voice.", "error");
+      browserSpeak(lastCustomerText);
+    });
+  } else {
+    browserSpeak(lastCustomerText);
+    setStatus(custStatus, "Speaking with the browser voice (demo mode).", "ok");
+  }
+});
+function browserSpeak(text) {
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+}
+
+/* ---------- clip upload fallback ---------- */
+$("clip").addEventListener("change", function () {
+  var file = $("clip").files[0];
+  if (!file) return;
+  if (!isLive()) { setStatus(custStatus, "Clip translation needs an API key — paste one above.", "error"); return; }
+  setStatus(custStatus, "Reading clip (" + Math.round(file.size / 1024) + " KB)…");
+  var reader = new FileReader();
+  reader.onload = function () {
+    var base64 = String(reader.result).split(",")[1];
+    setStatus(custStatus, "Sending clip to IRIS 5 for translation…");
+    fetch(API + "/sign/translations", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        model: "iris.5.glance",
+        input: { data: base64, mime_type: file.type || "video/mp4" },
+        response_format: "json"
+      })
+    }).then(function (res) {
+      if (!res.ok) return res.text().then(function (t) { throw apiError(res, t); });
+      return res.json();
+    }).then(function (job) {
+      return pollJob("/sign/translations/" + job.id, function (j) {
+        setStatus(custStatus, "Translation " + j.status + "…");
+      });
+    }).then(function (job) {
+      showCustomer(job.text || "(no text returned)", "IRIS 5 Glance · clip translation", !!job.text);
+      setStatus(custStatus, "Clip translated.", "ok");
+    }).catch(function (e) { setStatus(custStatus, e.message, "error"); });
+  };
+  reader.readAsDataURL(file);
+});
+
+/* ---------- background job polling ---------- */
+function pollJob(path, onTick) {
+  var deadline = Date.now() + 4 * 60 * 1000;
+  function step() {
+    return fetch(API + path, { headers: authHeaders() }).then(function (res) {
+      if (!res.ok) return res.text().then(function (t) { throw apiError(res, t); });
+      return res.json();
+    }).then(function (job) {
+      if (onTick) onTick(job);
+      if (job.status === "completed") return job;
+      if (job.status === "failed" || job.status === "canceled") {
+        throw new Error("Job " + job.status + (job.error ? ": " + (job.error.message || job.error.code || "") : ""));
+      }
+      if (Date.now() > deadline) throw new Error("Timed out waiting for the job — check again in a moment.");
+      return sleep(2500).then(step);
+    });
+  }
+  return step();
+}
+
+/* ---------- staff avatar reply ---------- */
+document.querySelectorAll(".chips button").forEach(function (b) {
+  b.addEventListener("click", function () { staffText.value = b.getAttribute("data-phrase"); staffText.focus(); });
+});
+$("sendAvatar").addEventListener("click", function () {
+  var text = staffText.value.trim();
+  if (!text) { setStatus(staffStatus, "Type a reply first.", "error"); return; }
+  avatarOut.textContent = text;
+  avatarOut.classList.remove("empty");
+
+  if (!isLive()) {
+    avatarVideo.hidden = true;
+    avatarPlaceholder.style.display = "";
+    avatarPlaceholder.innerHTML = '<span class="hands" aria-hidden="true">🤟</span>Demo mode — with a key, the avatar signs this reply here.';
+    avatarMeta.textContent = "Demo reply (no API call)";
+    addToLog("Staff", text);
+    setStatus(staffStatus, "Demo reply shown. Paste a key to generate the real signing avatar.", "ok");
+    return;
+  }
+
+  var btn = $("sendAvatar");
+  btn.disabled = true;
+  avatarMeta.textContent = "Generating avatar…";
+  setStatus(staffStatus, "Sending text to Sign-Speak sign generation…");
+  fetch(API + "/sign/generations", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      model: "slg.3.md",
+      input: { text: text },
+      avatar: $("avatarSel").value
+    })
+  }).then(function (res) {
+    if (!res.ok) return res.text().then(function (t) { throw apiError(res, t); });
+    return res.json();
+  }).then(function (job) {
+    return pollJob("/sign/generations/" + job.id, function (j) {
+      setStatus(staffStatus, "Avatar generation " + j.status + "… this can take a little while.");
+    });
+  }).then(function (job) {
+    var url = job.output && job.output.url;
+    if (!url) throw new Error("Generation completed without a video URL.");
+    avatarPlaceholder.style.display = "none";
+    avatarVideo.hidden = false;
+    avatarVideo.src = url;
+    avatarVideo.play().catch(function () {});
+    avatarMeta.textContent = "Signed by the Sign-Speak avatar";
+    addToLog("Staff", text);
+    setStatus(staffStatus, "Avatar reply ready — playing now. Replay with the video controls.", "ok");
+  }).catch(function (e) {
+    avatarMeta.textContent = "";
+    setStatus(staffStatus, e.message, "error");
+  }).then(function () { btn.disabled = false; });
+});
+
+refreshMode();
+updateSignButton();
+</script>
+</body>
+</html>
